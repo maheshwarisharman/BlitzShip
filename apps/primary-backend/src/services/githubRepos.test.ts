@@ -4,19 +4,16 @@ import {
     type GitHubInstallationRepo,
 } from "./githubRepos.js";
 
-function makeRepo(
-    id: number,
-    timestamps: { updated_at?: string | null; pushed_at?: string | null; created_at?: string | null } = {}
-): GitHubInstallationRepo {
+function makeRepo(id: number, updatedAt?: string): GitHubInstallationRepo {
     return {
         id,
         name: `repo-${id}`,
-        ...timestamps,
+        ...(updatedAt ? { updated_at: updatedAt } : {}),
     };
 }
 
 describe("fetchAllInstallationRepos", () => {
-    test("fetches all pages using Link header and sorts newest activity first", async () => {
+    test("fetches all pages using Link header and preserves page order", async () => {
         const calls: Array<{ page: number; perPage: number }> = [];
 
         const repos = await fetchAllInstallationRepos(async (page, perPage) => {
@@ -25,28 +22,20 @@ describe("fetchAllInstallationRepos", () => {
                 return {
                     totalCount: 5,
                     linkHeader: '<https://api.github.com/installation/repositories?per_page=2&page=2>; rel="next"',
-                    repositories: [
-                        makeRepo(1, { updated_at: "2025-01-01T00:00:00Z" }),
-                        makeRepo(2, { updated_at: "2025-03-01T00:00:00Z" }),
-                    ],
+                    repositories: [makeRepo(1), makeRepo(2)],
                 };
             }
             if (page === 2) {
                 return {
                     totalCount: 5,
                     linkHeader: '<https://api.github.com/installation/repositories?per_page=2&page=3>; rel="next", <https://api.github.com/installation/repositories?per_page=2&page=1>; rel="prev"',
-                    repositories: [
-                        makeRepo(3, { updated_at: "2025-02-01T00:00:00Z" }),
-                        makeRepo(4, { pushed_at: "2025-05-01T00:00:00Z", updated_at: "2025-01-15T00:00:00Z" }),
-                    ],
+                    repositories: [makeRepo(3), makeRepo(4)],
                 };
             }
             return {
                 totalCount: 5,
                 linkHeader: '<https://api.github.com/installation/repositories?per_page=2&page=2>; rel="prev"',
-                repositories: [
-                    makeRepo(5, { created_at: "2025-04-01T00:00:00Z", pushed_at: null, updated_at: null }),
-                ],
+                repositories: [makeRepo(5)],
             };
         }, 2);
 
@@ -55,7 +44,7 @@ describe("fetchAllInstallationRepos", () => {
             { page: 2, perPage: 2 },
             { page: 3, perPage: 2 },
         ]);
-        expect(repos.map((r) => r.id)).toEqual([4, 5, 2, 3, 1]);
+        expect(repos.map((r) => r.id)).toEqual([1, 2, 3, 4, 5]);
     });
 
     test("stops cleanly on a single full page when totalCount matches and Link header is absent", async () => {
@@ -70,7 +59,7 @@ describe("fetchAllInstallationRepos", () => {
         }, 2);
 
         expect(calls).toEqual([1]);
-        expect(repos.map((r) => r.id)).toEqual([20, 10]);
+        expect(repos.map((r) => r.id)).toEqual([10, 20]);
     });
 
     test("falls back to page size and totalCount when Link header is absent across multiple pages", async () => {
@@ -81,22 +70,17 @@ describe("fetchAllInstallationRepos", () => {
             if (page === 1) {
                 return {
                     totalCount: 3,
-                    repositories: [
-                        makeRepo(1, { updated_at: "2025-01-01T00:00:00Z" }),
-                        makeRepo(2, { updated_at: "2025-01-02T00:00:00Z" }),
-                    ],
+                    repositories: [makeRepo(1), makeRepo(2)],
                 };
             }
             return {
                 totalCount: 3,
-                repositories: [
-                    makeRepo(3, { updated_at: "2025-01-03T00:00:00Z" }),
-                ],
+                repositories: [makeRepo(3)],
             };
         }, 2);
 
         expect(calls).toEqual([1, 2]);
-        expect(repos.map((r) => r.id)).toEqual([3, 2, 1]);
+        expect(repos.map((r) => r.id)).toEqual([1, 2, 3]);
     });
 
     test("deduplicates repositories shifted across page boundaries", async () => {
@@ -105,21 +89,21 @@ describe("fetchAllInstallationRepos", () => {
                 return {
                     linkHeader: '<https://api.github.com/installation/repositories?page=2>; rel="next"',
                     repositories: [
-                        makeRepo(1, { updated_at: "2025-01-01T00:00:00Z" }),
-                        makeRepo(2, { updated_at: "2025-01-02T00:00:00Z" }),
+                        makeRepo(1, "2025-01-01T00:00:00Z"),
+                        makeRepo(2, "2025-01-02T00:00:00Z"),
                     ],
                 };
             }
             return {
                 repositories: [
-                    makeRepo(2, { updated_at: "2025-01-05T00:00:00Z" }),
-                    makeRepo(3, { updated_at: "2025-01-03T00:00:00Z" }),
+                    makeRepo(2, "2025-01-05T00:00:00Z"),
+                    makeRepo(3, "2025-01-03T00:00:00Z"),
                 ],
             };
         }, 2);
 
-        expect(repos.map((r) => r.id)).toEqual([2, 3, 1]);
-        expect(repos[0]?.updated_at).toBe("2025-01-05T00:00:00Z");
+        expect(repos.map((r) => r.id)).toEqual([1, 2, 3]);
+        expect(repos[1]?.updated_at).toBe("2025-01-05T00:00:00Z");
     });
 
     test("returns empty array when installation has no repositories", async () => {

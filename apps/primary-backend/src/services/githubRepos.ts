@@ -30,20 +30,6 @@ function hasNextPageLink(linkHeader: unknown): boolean | null {
     return /;\s*rel=["']?next["']?/i.test(linkHeader)
 }
 
-function parseTimestamp(value: string | null | undefined): number {
-    if (!value) return 0
-    const ms = Date.parse(value)
-    return Number.isNaN(ms) ? 0 : ms
-}
-
-function getRepoLatestActivityMs(repo: GitHubInstallationRepo): number {
-    return Math.max(
-        parseTimestamp(repo.pushed_at),
-        parseTimestamp(repo.updated_at),
-        parseTimestamp(repo.created_at)
-    )
-}
-
 /**
  * Creates a page fetcher backed by GitHub's GET /installation/repositories endpoint.
  */
@@ -76,8 +62,8 @@ export function createGitHubRepoPageFetcher(accessToken: string): FetchInstallat
 }
 
 /**
- * Fetches all repositories accessible to a GitHub App installation across all pages,
- * deduplicates across page boundaries, and sorts them newest-activity-first.
+ * Fetches all repositories accessible to a GitHub App installation across all pages
+ * and deduplicates across page boundaries while preserving GitHub's order.
  */
 export async function fetchAllInstallationRepos(
     fetchPage: FetchInstallationReposPage,
@@ -102,9 +88,5 @@ export async function fetchAllInstallationRepos(
         }
     }
 
-    return Array.from(byId.values()).sort((a, b) => {
-        const timeDiff = getRepoLatestActivityMs(b) - getRepoLatestActivityMs(a)
-        if (timeDiff !== 0) return timeDiff
-        return b.id - a.id
-    })
+    return Array.from(byId.values())
 }
