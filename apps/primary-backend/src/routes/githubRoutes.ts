@@ -8,6 +8,7 @@ import crypto from 'crypto'
 import { triggerDeployment } from '../services/triggerDeployment.js'
 import { detectBuildConfig, fetchRepoSnapshot, RepoRefNotFoundError } from '../services/detectBuildConfig.js'
 import { detectConfigQuerySchema, getBranchesQuerySchema } from '../schemas/github.schema.js'
+import { createGitHubRepoPageFetcher, fetchAllInstallationRepos } from '../services/githubRepos.js'
 
 const router: Router = Router()
 
@@ -432,16 +433,13 @@ router.get('/get-repos', requireAuth(), async (req: Request, res: Response) => {
             })
         }
 
-        const repos = await axios.get('https://api.github.com/installation/repositories', {
-            headers: {
-                Authorization: `Bearer ${accessToken}`,
-                Accept: 'application/vnd.github.v3+json'
-            }
-        })
+        const repos = await fetchAllInstallationRepos(
+            createGitHubRepoPageFetcher(accessToken)
+        )
 
         return res.status(200).json({
             success: true,
-            data: repos.data.repositories
+            data: repos
         })
 
     } catch (e) {

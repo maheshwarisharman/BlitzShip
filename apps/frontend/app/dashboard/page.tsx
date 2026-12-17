@@ -188,7 +188,7 @@ export default function DashboardPage() {
                     }
                 })
                 if (reposRes.data.success) {
-                    setGithubRepos(reposRes.data.data.reverse())
+                    setGithubRepos(reposRes.data.data ?? [])
                     setIsModalOpen(true)
                 } else {
                     setErrorMsg("Failed to fetch repositories.");
